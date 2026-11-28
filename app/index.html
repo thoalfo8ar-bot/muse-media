@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حمّلي تطبيق ميوز | MUSE</title>
+<meta name="description" content="حمّلي تطبيق ميوز — كل منتجات العناية والمكياج بتطبيق واحد، وتوصيل لكل العراق خلال ١٢–٢٤ ساعة.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:Tajawal,system-ui,sans-serif;color:#2B0F1D;background:#fff;display:flex;align-items:center;justify-content:center;padding:24px;
+background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 360 360'%3E%3Cg transform='rotate(-12 180 180)'%3E%3Cpath d='M30 70 q24 -22 48 0 t48 0 t48 0' fill='none' stroke='%23D9AFC0' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M280 40 C280 40 258 68 258 81 a22 22 0 0 0 44 0 C302 68 280 40 280 40 Z' fill='%23D9AFC0'/%3E%3Cpath d='M70 200 Q74 226 100 230 Q74 234 70 260 Q66 234 40 230 Q66 226 70 200 Z' fill='%23D9AFC0'/%3E%3Ccircle cx='275' cy='262' r='20' fill='none' stroke='%23D9AFC0' stroke-width='3.5'/%3E%3Ccircle cx='210' cy='112' r='6' fill='%23702849'/%3E%3Cpath d='M330 170 Q332 182 344 184 Q332 186 330 198 Q328 186 316 184 Q328 182 330 170 Z' fill='%23702849'/%3E%3C/g%3E%3C/svg%3E")}
+.card{width:100%;max-width:420px;background:#fff;border-radius:32px;box-shadow:0 20px 60px rgba(112,40,73,.18);padding:36px 28px;text-align:center}
+.badge{width:150px;height:150px;border-radius:50%;background:#702849;display:flex;align-items:center;justify-content:center;margin:0 auto 22px}
+.badge img{width:115px}
+h1{margin:0 0 8px;font-size:28px;font-weight:800}
+p{margin:0 0 26px;color:#6B4C59;font-size:17px;line-height:1.6}
+a.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;margin:12px 0;border-radius:999px;background:#702849;color:#fff;text-decoration:none;font-weight:700;font-size:19px}
+a.btn.alt{background:#F3E6EB;color:#702849}
+small{display:block;margin-top:22px;color:#6B4C59;font-size:14px}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="badge"><img src="logo.png" alt="MUSE cosmetic store"></div>
+  <h1>حمّلي تطبيق ميوز</h1>
+  <p>كل منتجاتج بتطبيق واحد<br>وتوصيل لكل العراق خلال ١٢–٢٤ ساعة</p>
+  <a class="btn" id="ios" href="https://apps.apple.com/iq/app/muse-%D9%85%D9%8A%D9%88%D8%B2/id6479559563">App Store — آيفون</a>
+  <a class="btn" id="android" href="https://play.google.com/store/apps/details?id=tech.afkar.muse">Google Play — أندرويد</a>
+  <a class="btn alt" id="huawei" href="appmarket://details?id=tech.afkar.muse">AppGallery — هواوي</a>
+  <small>@muse.careyou</small>
+</main>
+<script>
+(function(){
+  var ua = navigator.userAgent || '';
+  var ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var huawei = /HUAWEI|HONOR|HarmonyOS|HMSCore|OpenHarmony/i.test(ua);
+  var android = /Android/i.test(ua);
+  var go = function(id){ location.href = document.getElementById(id).href; };
+  if (ios) go('ios');
+  else if (huawei) { go('huawei'); setTimeout(function(){ if (!document.hidden) go('android'); }, 1800); }
+  else if (android) go('android');
+})();
+</script>
+</body>
+</html>
