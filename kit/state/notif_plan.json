@@ -1,0 +1,6 @@
+{"schedule":[
+ {"time":"11:00","brand":"elham","storefront":2,"type":"brand"},
+ {"time":"13:00","brand":"muse","storefront":7,"type":"brand"},
+ {"time":"16:00","brand":"elham","storefront":2,"type":"marketing"},
+ {"time":"19:00","brand":"muse","storefront":7,"type":"marketing"}
+]}
