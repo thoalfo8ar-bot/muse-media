@@ -144,6 +144,7 @@ def badge(c):
 
 
 def show_bubbles(c, sched, t):
+    return  # dialogue captions disabled (voices only)
     for (n, t0) in sched:
         d = DUR[n] + HOLD; p = t - t0
         if p < 0 or p > d:
