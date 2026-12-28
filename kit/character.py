@@ -38,12 +38,19 @@ def _rr(c, x, y, w, h, r):
     c.close_path()
 
 
-def draw(expr='smile', pose='front', size=900, phone=False):
-    """expr: smile|happy|laugh|wink|love|wow|surprised|think|sad|cool|talk ; phone=True holds a MUSE-app phone."""
+def draw(expr='smile', pose='front', size=900, phone=False, who='maryam'):
+    """who: maryam|arwa. expr: smile|happy|laugh|wink|love|wow|surprised|think|sad|cool|talk ; phone=True holds a MUSE-app phone."""
     W = size; H = int(size * 1.25)
     surf, c = _ctx(W, H)
     cx = W / 2
     u = size / 900.0  # unit scale
+    # per-character palette
+    if who == 'arwa':  # the mother — mature, elegant
+        HAIR = (0.33, 0.19, 0.13); HAIR_HI = (0.46, 0.29, 0.18)
+        TOP = (0.40, 0.25, 0.40); TOP_HI = (0.52, 0.35, 0.52)
+    else:
+        HAIR = (0.28, 0.14, 0.22); HAIR_HI = (0.38, 0.20, 0.30)
+        TOP = (0.42, 0.17, 0.32); TOP_HI = (0.54, 0.28, 0.42)
     # ---- torso / shoulders (plum top) ----
     ty = H - 10
     c.set_source_rgb(*TOP)
@@ -88,6 +95,14 @@ def draw(expr='smile', pose='front', size=900, phone=False):
     c.curve_to(cx + 120 * u, hy - 120 * u, cx + 160 * u, hy - 60 * u, cx + 150 * u, hy + 10 * u)
     c.curve_to(cx + 120 * u, hy - 50 * u, cx + 80 * u, hy - 90 * u, cx + 40 * u, hy - 110 * u)
     c.close_path(); c.fill()
+    # ---- Arwa (mother): top bun + gold earrings ----
+    if who == 'arwa':
+        c.set_source_rgb(*HAIR); c.arc(cx, hy - 170 * u, 72 * u, 0, 2 * math.pi); c.fill()
+        c.set_source_rgba(*HAIR_HI, 0.7); c.arc(cx - 20 * u, hy - 190 * u, 34 * u, 0, 2 * math.pi); c.fill()
+        c.set_source_rgb(0.86, 0.68, 0.28)  # earrings
+        for sx in (-192 * u, 192 * u):
+            c.arc(cx + sx, hy + 78 * u, 13 * u, 0, 2 * math.pi); c.fill()
+
     # ---- face features ----
     ey = hy + 20 * u; ex = 78 * u
     browy = ey - 55 * u
