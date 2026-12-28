@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Kit-aware premium reel with MOTION GRAPHICS (MUSE + Elham) — 2026-12-28 (v2 'balanced mix').
-Adds: drifting particles, rotating accent ring + arcs around the product disc, kinetic
-line-staggered typography (slide+blur+scale), spring product reveal with slight rotation,
-spring price-badge pop, animated brand-motif pulse, zoom-through scene transitions.
+"""Kit-aware EDITORIAL reel (MUSE + Elham) — 2026-12-28 (v3 'magazine').
+Radical layout: full-bleed brand-colour gradient, giant ghost word behind, oversized
+left-aligned Arabic name that slides in line by line, product cut-out bleeding from the
+bottom-right with parallax, rotated spring price sticker (muse), top strip with logo +
+brand label + index, accent rule that draws on, drifting particles, panel-push transitions.
 usage: python3 reel.py spec.json out.mp4   (spec.kit = muse|elham; products may carry price/was for muse)"""
 import sys, os, json, subprocess, math
 import numpy as np
@@ -16,26 +17,24 @@ W, H, FPS = 1080, 1920, 30
 
 def palette(kit):
     if kit == 'elham':
-        return dict(dark=(0, 0, 205), dark2=(0, 0, 120), light=(239, 241, 250), disc=(222, 227, 250),
-                    accent=(90, 110, 255), soft=(110, 120, 165), white=M.WHITE,
-                    logo_big=M.elham_mark, logo_top=M.elham_logo, motif='drop',
-                    link='ART-INSPIRATION.COM/APP', brandline='ART-INSPIRATION.COM',
-                    qr_url='https://art-inspiration.com/app', cta='اطلب من تطبيق الهام')
-    return dict(dark=M.PLUM, dark2=M.PLUM_D, light=(248, 243, 240), disc=M.PINK, accent=M.ROSE,
-                soft=(150, 105, 125), white=M.WHITE, logo_big=M.logo, logo_top=M.logo, motif='spark',
-                link='MUSESTORE.BEAUTY/APP', brandline='MUSESTORE.BEAUTY',
-                qr_url='https://musestore.beauty/app', cta='حمّلي تطبيق ميوز')
+        return dict(dark=(32, 40, 220), dark2=(8, 10, 90), accent=(120, 200, 255), soft=(170, 185, 255),
+                    white=M.WHITE, ghost='فن', logo=M.elham_logo, logo_latin=True,
+                    link='ART-INSPIRATION.COM/APP', brandline='ART INSPIRATION',
+                    qr_url='https://art-inspiration.com/app', cta=['اطلب الحين', 'من تطبيق الهام'])
+    return dict(dark=(122, 52, 82), dark2=(60, 20, 40), accent=M.ROSE, soft=(214, 170, 188),
+                white=M.WHITE, ghost='MUSE', logo=M.logo, logo_latin=False,
+                link='MUSESTORE.BEAUTY/APP', brandline='MUSE',
+                qr_url='https://musestore.beauty/app', cta=['حمّلي الحين', 'تطبيق ميوز'])
 
 
 ease = lambda t: 1 - (1 - max(0., min(1., t))) ** 3
 ease_io = lambda t: (lambda x: x * x * (3 - 2 * x))(max(0., min(1., t)))
-def spring(t):  # overshoot then settle, 0->1
-    t = max(0., min(1., t))
-    return 1 - math.exp(-6 * t) * math.cos(8.5 * t)
+def spring(t):
+    t = max(0., min(1., t)); return 1 - math.exp(-6 * t) * math.cos(8.5 * t)
 
 
 def spaced(t, size, color, w=700, sp=6):
-    ims = [M.tline(ch, size, color, w) if ch != ' ' else Image.new('RGBA', (int(size * .45), int(size * 2.6)), (0, 0, 0, 0)) for ch in t]
+    ims = [M.tline(ch, size, color, w) if ch != ' ' else Image.new('RGBA', (int(size * .5), int(size * 2.6)), (0, 0, 0, 0)) for ch in t]
     ims = [i.crop(i.getbbox()) if i.getbbox() else i for i in ims]
     hh = max(i.height for i in ims); ww = sum(i.width for i in ims) + sp * (len(ims) - 1)
     out = Image.new('RGBA', (ww + 4, hh + 4), (0, 0, 0, 0)); x = 2
@@ -44,70 +43,91 @@ def spaced(t, size, color, w=700, sp=6):
     return out
 
 
-class Txt:
-    """text that fades up from a soft blur with a small rise (single block)."""
-    def __init__(self, im):
-        pad = 24
-        big = Image.new('RGBA', (im.width + pad * 2, im.height + pad * 2), (0, 0, 0, 0)); big.alpha_composite(im, (pad, pad))
-        self.im = im; self.sharp = big; self.blur = big.filter(ImageFilter.GaussianBlur(9))
-
-    def draw(self, c, cx, cy, t, t0, dur=.55, rise=26, alpha=1.):
-        p = (t - t0) / dur
-        if p <= 0:
-            return
-        e = ease(p)
-        im = self.sharp if e >= 1 else Image.blend(self.blur, self.sharp, e)
-        if e < 1 or alpha < 1:
-            a = im.getchannel('A').point(lambda v: int(v * min(1, e * 1.3) * alpha)); im = im.copy(); im.putalpha(a)
-        c.alpha_composite(im, (int(cx - im.width / 2), int(cy - im.height / 2 + rise * (1 - e))))
+def blurpair(im, pad=28, rad=10):
+    big = Image.new('RGBA', (im.width + pad * 2, im.height + pad * 2), (0, 0, 0, 0)); big.alpha_composite(im, (pad, pad))
+    return big, big.filter(ImageFilter.GaussianBlur(rad))
 
 
-class KTxt:
-    """kinetic multiline: each line slides up from blur with a scale pop, staggered."""
-    def __init__(self, lines, size, color, weight=800, gap=.15, maxw=900):
-        self.lines = [Txt(M.ttext(l, size, color, weight, maxw=maxw)) for l in lines]
-        self.lh = max(t.im.height for t in self.lines) + int(size * gap)
+class SlideLines:
+    """left-aligned oversized lines, each sliding in from the side with blur->sharp, staggered."""
+    def __init__(self, lines, size, color, weight=800, gap=.02, from_right=True):
+        self.items = []
+        self.from_right = from_right
+        for l in lines:
+            im = M.tline(l, size, color, weight)
+            self.items.append((im,) + blurpair(im))
+        self.lh = max(it[0].height for it in self.items) + int(size * gap)
         self.size = size
+        self.w = max(it[0].width for it in self.items)
 
     @property
     def height(self):
-        return self.lh * len(self.lines)
+        return self.lh * len(self.items)
 
-    def draw(self, c, cx, cy, t, t0, step=.14, dur=.5):
-        top = cy - self.height / 2
-        for i, ln in enumerate(self.lines):
-            lt0 = t0 + i * step
-            p = (t - lt0) / dur
+    def draw(self, c, x_anchor, y_top, t, t0, step=.13, dur=.5):
+        # x_anchor is the RIGHT edge (RTL): lines align to the right
+        for i, (im, sharp, blur) in enumerate(self.items):
+            p = (t - (t0 + i * step)) / dur
             if p <= 0:
                 continue
             e = ease(p)
-            im = ln.sharp if e >= 1 else Image.blend(ln.blur, ln.sharp, e)
-            sc = 0.86 + 0.14 * spring(p)        # scale pop
-            rise = 44 * (1 - e)
-            if sc != 1.0:
-                im = im.resize((max(1, int(im.width * sc)), max(1, int(im.height * sc))), Image.LANCZOS)
+            cur = sharp if e >= 1 else Image.blend(blur, sharp, e)
             if e < 1:
-                a = im.getchannel('A').point(lambda v: int(v * min(1, e * 1.4))); im = im.copy(); im.putalpha(a)
-            yc = top + i * self.lh + ln.im.height / 2
-            c.alpha_composite(im, (int(cx - im.width / 2), int(yc - im.height / 2 + rise)))
+                a = cur.getchannel('A').point(lambda v: int(v * min(1, e * 1.4))); cur = cur.copy(); cur.putalpha(a)
+            dx = (60 if self.from_right else -60) * (1 - e)
+            y = y_top + i * self.lh
+            pad = (cur.width - im.width) // 2
+            c.alpha_composite(cur, (int(x_anchor - im.width - pad + dx), int(y - pad)))
 
 
-def frame_line(c, col, inset=40, width=2):
-    ImageDraw.Draw(c).rounded_rectangle((inset, inset, W - inset, H - inset), 28, outline=col, width=width)
+class Pop:
+    def __init__(self, im):
+        self.im = im
+
+    def draw(self, c, cx, cy, t, t0, dur=.6, rot=0):
+        p = (t - t0) / dur
+        if p <= 0.0:
+            return
+        s = 0.5 + 0.5 * spring(p); al = min(1, ease(p) * 1.6)
+        im = self.im.resize((max(1, int(self.im.width * s)), max(1, int(self.im.height * s))), Image.LANCZOS)
+        if rot:
+            im = im.rotate(rot, expand=True, resample=Image.BICUBIC)
+        if al < 1:
+            a = im.getchannel('A').point(lambda v: int(v * al)); im = im.copy(); im.putalpha(a)
+        c.alpha_composite(im, (int(cx - im.width / 2), int(cy - im.height / 2)))
 
 
-# ---------- motion-graphics pieces ----------
-def soft_dot(r, color, a=90):
-    d = r * 2
-    im = Image.new('RGBA', (d, d), (0, 0, 0, 0))
+class Fade:
+    def __init__(self, im):
+        self.sharp, self.blur = blurpair(im, 22, 8); self.im = im
+
+    def draw(self, c, cx, cy, t, t0, dur=.5, rise=22, align=None, alpha=1.):
+        p = (t - t0) / dur
+        if p <= 0:
+            return
+        e = ease(p); cur = self.sharp if e >= 1 else Image.blend(self.blur, self.sharp, e)
+        if e < 1 or alpha < 1:
+            a = cur.getchannel('A').point(lambda v: int(v * min(1, e * 1.3) * alpha)); cur = cur.copy(); cur.putalpha(a)
+        x = cx - cur.width / 2 if align is None else (align - cur.width if align == 'rightval' else align)
+        c.alpha_composite(cur, (int(cx - cur.width / 2), int(cy - cur.height / 2 + rise * (1 - e))))
+
+
+def grad(c1, c2):
+    a = np.linspace(0, 1, H)[:, None, None]
+    arr = (np.array(c1, float) * (1 - a) + np.array(c2, float) * a).repeat(W, axis=1).astype(np.uint8)
+    return Image.fromarray(arr, 'RGB').convert('RGBA')
+
+
+def soft_dot(r, color, a=70):
+    d = r * 2; im = Image.new('RGBA', (d, d), (0, 0, 0, 0))
     ImageDraw.Draw(im).ellipse((0, 0, d - 1, d - 1), fill=color + (a,))
     return im.filter(ImageFilter.GaussianBlur(r * 0.5))
 
 
 def make_particles(n, seed):
     rnd = np.random.RandomState(seed)
-    return [dict(x=rnd.uniform(0, W), y=rnd.uniform(0, H), r=rnd.uniform(3, 9),
-                 sp=rnd.uniform(8, 26), ph=rnd.uniform(0, 6.28), dx=rnd.uniform(-10, 10)) for _ in range(n)]
+    return [dict(x=rnd.uniform(0, W), y=rnd.uniform(0, H), r=rnd.uniform(3, 8), sp=rnd.uniform(6, 20),
+                 ph=rnd.uniform(0, 6.28), dx=rnd.uniform(-8, 8)) for _ in range(n)]
 
 
 def draw_particles(c, parts, sprites, t):
@@ -116,66 +136,6 @@ def draw_particles(c, parts, sprites, t):
         x = p['x'] + p['dx'] * math.sin(t * 0.5 + p['ph'])
         spr = sprites[min(len(sprites) - 1, int(p['r'] / 3) - 1)]
         c.alpha_composite(spr, (int(x - spr.width / 2), int(y - spr.height / 2)))
-
-
-def dashed_ring(d, color, segs=28, gap_ratio=0.45, width=4, a=150):
-    im = Image.new('RGBA', (d, d), (0, 0, 0, 0)); dr = ImageDraw.Draw(im)
-    step = 360 / segs
-    for i in range(segs):
-        a0 = i * step
-        dr.arc((width, width, d - width - 1, d - width - 1), a0, a0 + step * (1 - gap_ratio), fill=color + (a,), width=width)
-    return im
-
-
-def arc_img(d, color, start, extent, width=6, a=220):
-    im = Image.new('RGBA', (d, d), (0, 0, 0, 0))
-    ImageDraw.Draw(im).arc((width, width, d - width - 1, d - width - 1), start, start + extent, fill=color + (a,), width=width)
-    return im
-
-
-def motif(kind, color, size, t):
-    """small animated brand motif: pulsing droplet (elham) or sparkle (muse)."""
-    im = Image.new('RGBA', (size, size), (0, 0, 0, 0)); dr = ImageDraw.Draw(im); c = size / 2
-    puls = 0.85 + 0.15 * math.sin(t * 3)
-    if kind == 'drop':
-        r = size * 0.3 * puls
-        dr.ellipse((c - r, c - r * 0.7, c + r, c + r * 1.3), fill=color + (230,))
-        dr.polygon([(c, c - r * 1.4), (c - r * 0.7, c - r * 0.1), (c + r * 0.7, c - r * 0.1)], fill=color + (230,))
-    else:  # sparkle (4-point star)
-        for ang in (0, 90):
-            for s in (1, -1):
-                pass
-        L = size * 0.42 * puls; w = size * 0.07
-        dr.polygon([(c, c - L), (c + w, c), (c, c + L), (c - w, c)], fill=color + (230,))
-        dr.polygon([(c - L, c), (c, c - w), (c + L, c), (c, c + w)], fill=color + (230,))
-        dr.ellipse((c - w, c - w, c + w, c + w), fill=color + (255,))
-    return im
-
-
-def bg_light(P):
-    c = Image.new('RGBA', (W, H), P['light'] + (255,))
-    g = Image.new('L', (W, H), 0); ImageDraw.Draw(g).ellipse((-300, 300, W + 300, H + 200), fill=255)
-    g = g.filter(ImageFilter.GaussianBlur(220))
-    c = Image.composite(Image.new('RGBA', (W, H), (255, 255, 255, 255)), c, g)
-    return c
-
-
-def bg_dark(P):
-    a = np.linspace(0, 1, H)[:, None, None]
-    arr = (np.array(P['dark'], float) * (1 - a) + np.array(P['dark2'], float) * a).repeat(W, axis=1).astype(np.uint8)
-    return Image.fromarray(arr, 'RGB').convert('RGBA')
-
-
-def moving_glow(base, cx, cy, col, rad=460, a=70):
-    g = Image.new('L', (W, H), 0); ImageDraw.Draw(g).ellipse((cx - rad, cy - rad, cx + rad, cy + rad), fill=a)
-    g = g.filter(ImageFilter.GaussianBlur(170))
-    out = base.copy(); out.alpha_composite(Image.merge('RGBA', [Image.new('L', (W, H), col[0]), Image.new('L', (W, H), col[1]), Image.new('L', (W, H), col[2]), g]))
-    return out
-
-
-def disc(d, P):
-    im = Image.new('RGBA', (d, d), (0, 0, 0, 0)); ImageDraw.Draw(im).ellipse((0, 0, d - 1, d - 1), fill=P['disc'] + (255,))
-    return im
 
 
 def chime_music(path, starts, dur):
@@ -196,137 +156,151 @@ def chime_music(path, starts, dur):
             continue
         tt = np.arange(L) / SR; f = bells[i % len(bells)]
         out[i0:i0 + L] += .16 * np.exp(-tt / .5) * (np.sin(2 * np.pi * f * tt) + .4 * np.sin(2 * np.pi * f * 2.76 * tt) * np.exp(-tt / .15))
-    noise = np.convolve(np.random.RandomState(1).randn(N), np.ones(60) / 60, 'same') * .01
-    out += noise
+    out += np.convolve(np.random.RandomState(1).randn(N), np.ones(60) / 60, 'same') * .01
     fade = np.minimum(1, np.minimum(t / .4, (dur - t) / 1.2)); out *= fade
     out = out / max(1e-6, np.abs(out).max()) * .7
-    st = np.stack([out, np.roll(out, 300)], 1)
-    wavfile.write(path, SR, (st * 32767).astype(np.int16))
+    wavfile.write(path, SR, (np.stack([out, np.roll(out, 300)], 1) * 32767).astype(np.int16))
+
+
+def wrap_lines(text, size, weight, maxw):
+    return M._wrap(text, size, weight, maxw)
+
+
+def _linew(s, size, weight):
+    im = M.tline(s, size, weight if False else size, weight) if False else M.tline(s, size, (0, 0, 0), weight)
+    return im.width
+
+
+def fit_size(lines, base, weight, maxw):
+    """shrink font so the widest line fits maxw."""
+    size = base
+    while size > 56:
+        if max(_linew(l, size, weight) for l in lines) <= maxw:
+            break
+        size -= 6
+    return size
 
 
 def reel(spec, out):
     P = palette(spec.get('kit', 'muse'))
-    DARK, LIGHT, DISC, ACC, SOFT, WHITE = P['dark'], P['light'], P['disc'], P['accent'], P['soft'], P['white']
+    DARK, DARK2, ACC, SOFT, WHITE = P['dark'], P['dark2'], P['accent'], P['soft'], P['white']
     prods = spec['products'][:3]
-    # assets
-    kick = Txt(M.ttext(spec.get('kicker', ''), 40, ACC, 700)) if spec.get('kicker') else None
-    hookK = KTxt(spec['hook'] if isinstance(spec['hook'], (list, tuple)) else [spec['hook']], 112, WHITE, 800, maxw=940)
-    lgW = P['logo_big'](WHITE, 300 if P['logo_big'] is M.elham_mark else 210)
+    MARGIN = 70
+    BG = grad(DARK, DARK2)
+    # ghost word (huge, faint)
+    if P['ghost'].isascii():
+        gw = spaced(P['ghost'], 300, WHITE, 800, 10)
+    else:
+        gw = M.tline(P['ghost'], 560, WHITE, 800)
+    ga = gw.getchannel('A').point(lambda v: int(v * 0.08)); gw.putalpha(ga)
+    # top strip
+    logo_top = P['logo'](WHITE, 300 if spec.get('kit') == 'elham' else 150)
+    brandlbl = spaced(P['brandline'], 24, SOFT, 600, 5)
+    # particles
+    sprites = [soft_dot(r, WHITE, 55) for r in (3, 6)]
+    parts = make_particles(26, 7)
+
+    AVAIL = W - 2 * MARGIN
+    # per-product assets
     Pd = []
     for i, p in enumerate(prods):
-        img = M.cut_ai(p.get('src') or p['img'], 560, 640)
-        Pd.append(dict(img=img, sh=M.floor_shadow(img),
-                       num=Txt(spaced(f'0{i + 1} / 0{len(prods)}', 26, ACC, 700, 4)),
-                       br=Txt(spaced(p.get('brand', '').upper(), 30, SOFT, 700, 6)) if p.get('brand') else None,
-                       name=KTxt([p['name']], 56, DARK, 800, maxw=880),
-                       tag=Txt(M.ttext(p['tagline'], 38, SOFT, 500)) if p.get('tagline') else None,
-                       pb=M.price_badge(p['price'], p.get('was'), 210) if p.get('price') else None))
-    D = disc(700, P)
-    RING = dashed_ring(820, ACC, segs=30, width=5, a=140)       # spins around disc
-    ARC = arc_img(880, ACC, 0, 90, width=8, a=230)             # accent arc sweeps
-    ctaT = Txt(M.ttext(spec.get('cta') or P['cta'], 70, WHITE, 800, maxw=900))
-    bens = spec.get('benefits') or ['منتجات أصلية', 'توصيل لكل المحافظات', 'الدفع عند الاستلام']
-    benT = Txt(M.ttext('  ·  '.join(bens[:3]), 32, DISC, 500, maxw=960))
-    q = M.qr_card(360, url=P['qr_url'], color=DARK)
-    linkT = Txt(spaced(P['link'], 28, DISC, 700, 5))
-    brandT = Txt(spaced(P['brandline'], 22, SOFT, 500, 5))
-    stores = [K.store_pill(n, (255, 255, 255, 30)) for n in ['App Store', 'Google Play', 'AppGallery']]
-    lgTop = P['logo_top'](DARK, 220 if P['logo_top'] is M.elham_logo else 170)
-    lgEnd = P['logo_big'](WHITE, 430 if P['logo_big'] is M.elham_mark else 330)
-    # particle sprites (sizes 3,6,9)
-    spr_d = [soft_dot(r, WHITE, 70) for r in (3, 6, 9)]
-    spr_l = [soft_dot(r, ACC, 60) for r in (3, 6, 9)]
-    parts = make_particles(34, 7)
-    BL, BD = bg_light(P), bg_dark(P)
+        img = M.cut_ai(p.get('src') or p['img'], 820, 1120)
+        nm_lines = wrap_lines(p['name'], 128, 800, 720)[:3]
+        nsize = fit_size(nm_lines, 128, 800, AVAIL)
+        Pd.append(dict(
+            img=img,
+            name=SlideLines(nm_lines, nsize, WHITE, 800),
+            br=Fade(spaced(p.get('brand', '').upper(), 34, ACC, 700, 5)) if p.get('brand') else None,
+            tag=Fade(M.ttext(p['tagline'], 40, SOFT, 500, maxw=760)) if p.get('tagline') else None,
+            idx=spaced(f"0{i + 1} / 0{len(prods)}", 30, SOFT, 600, 4),
+            sticker=Pop(M.price_badge(p['price'], p.get('was'), 230)) if p.get('price') else None,
+        ))
 
-    scenes = [('hook', 2.8)] + [('prod', 3.1)] * len(Pd) + [('end', 3.9)]
-    starts = np.cumsum([0] + [d for _, d in scenes]).tolist()
-    TR = .5
+    hook_lines = spec['hook'] if isinstance(spec['hook'], (list, tuple)) else wrap_lines(spec['hook'], 140, 800, AVAIL)
+    hsize = fit_size(hook_lines, 140, 800, AVAIL)
+    hookK = SlideLines(hook_lines, hsize, WHITE, 800)
+    kick = Fade(M.ttext(spec.get('kicker', ''), 44, ACC, 700)) if spec.get('kicker') else None
+    csize = fit_size(P['cta'], 120, 800, AVAIL)
+    ctaK = SlideLines(P['cta'], csize, WHITE, 800)
+    bens = spec.get('benefits') or ['منتجات أصلية', 'توصيل لكل المحافظات', 'الدفع عند الاستلام']
+    benT = Fade(M.ttext('  ·  '.join(bens[:3]), 32, SOFT, 500, maxw=960))
+    q = M.qr_card(300, url=P['qr_url'], color=DARK)
+    linkT = Fade(spaced(P['link'], 28, SOFT, 700, 5))
+    stores = [K.store_pill(n, (255, 255, 255, 28)) for n in ['App Store', 'Google Play', 'AppGallery']]
+
+    MARGIN = 70
+
+    def top_strip(c, t, idx_img=None):
+        K.paste(c, logo_top, MARGIN + logo_top.width / 2, 90, 1, min(1, t * 3))
+        if idx_img is not None:
+            c.alpha_composite(idx_img, (int(W - MARGIN - idx_img.width), int(80 - idx_img.height / 2)))
+        # accent rule draws from right
+        e = ease_io((t - .2) / .6); lw = int(240 * e)
+        if lw > 2:
+            ImageDraw.Draw(c).rectangle((W - MARGIN - lw, 150, W - MARGIN, 156), fill=ACC + (255,))
+
+    def ghost(c, t, cy):
+        dx = 70 * math.sin(t * 0.5)
+        c.alpha_composite(gw, (int(W / 2 - gw.width / 2 + dx), int(cy - gw.height / 2)))
 
     def render(kind, idx, t, dur):
+        c = BG.copy()
+        draw_particles(c, parts, sprites, t + (idx + 1) * 3)
         if kind == 'hook':
-            cx = W / 2 + 120 * math.sin(t * 0.7)
-            c = moving_glow(BD, cx, 760, (255, 255, 255), 500, 70)
-            draw_particles(c, parts, spr_d, t + 2)
-            frame_line(c, ACC + (90,))
-            K.paste(c, lgW, W / 2, 300, 1 + 0.03 * math.sin(t * 2), min(1, t * 2.5))
-            K.paste(c, motif(P['motif'], ACC, 120, t), W / 2, 470, 1, ease((t - .2) / .6))
-            yl = 960 - hookK.height / 2 - 70
-            e = ease_io((t - .25) / .9); lw = int(300 * e)
-            if lw > 2:
-                ImageDraw.Draw(c).line((W / 2 - lw / 2, yl, W / 2 + lw / 2, yl), fill=ACC, width=3)
-            hookK.draw(c, W / 2, 960, t, .4, step=.16, dur=.55)
-            e2 = ease_io((t - 1.0) / .8); lw2 = int(160 * e2); yb = 960 + hookK.height / 2 + 60
-            if lw2 > 2:
-                ImageDraw.Draw(c).line((W / 2 - lw2 / 2, yb, W / 2 + lw2 / 2, yb), fill=ACC, width=3)
+            ghost(c, t, 820)
+            top_strip(c, t)
+            if kick:
+                kick.draw(c, W / 2, 470, t, .2)
+            hookK.draw(c, W - MARGIN, 560, t, .4, step=.17, dur=.6)
             return c
-        if kind == 'prod':
-            Pp = Pd[idx]; c = BL.copy()
-            draw_particles(c, parts, spr_l, t + idx * 3)
-            frame_line(c, DARK + (45,))
-            K.paste(c, lgTop, W / 2, 150, 1, min(1, t * 3))
-            de = ease(t / .7); discy = 840
-            K.paste(c, D, W / 2, discy, .86 + .14 * de + .02 * t / dur, min(1, t * 3))
-            # rotating dashed ring + sweeping arc around disc
-            rr = RING.rotate(-t * 40, resample=Image.BICUBIC)
-            K.paste(c, rr, W / 2, discy, 1, min(1, t * 2) * .9)
-            asweep = ARC.rotate(-t * 150 - 90, resample=Image.BICUBIC)
-            K.paste(c, asweep, W / 2, discy, 1, ease((t - .2) / .5))
-            # product spring-in with slight rotation + parallax
-            pe = spring((t - .1) / .9); z = (0.6 + 0.4 * pe) * (1 + .05 * t / dur)
-            rot = 8 * (1 - ease((t - .1) / .8))
-            ybot = discy + 330
-            img = Pp['img']
-            if pe > 0.02:
-                K.paste(c, Pp['sh'], W / 2, ybot + 4, z, min(1, pe * 1.5))
-                K.paste(c, img, W / 2, ybot - img.height * z / 2 + 40 * (1 - ease(t / .7)), z, min(1, pe * 1.5), rot=rot)
-            Pp['num'].draw(c, W / 2, 330, t, .25)
-            y = 1300
-            if Pp['br']:
-                Pp['br'].draw(c, W / 2, y, t, .5); y += 70
-            y += Pp['name'].height / 2
-            Pp['name'].draw(c, W / 2, y, t, .62, step=.0, dur=.5); y += Pp['name'].height / 2 + 46
-            if Pp['tag']:
-                Pp['tag'].draw(c, W / 2, y, t, .85)
-            if Pp['pb'] is not None:
-                q2 = spring((t - .9) / .6)
-                if q2 > 0.02:
-                    K.paste(c, Pp['pb'], W - 215, 560, (.6 + .4 * q2), min(1, q2 * 1.5), rot=-6)
+        if kind == 'end':
+            ghost(c, t, 820)
+            top_strip(c, t)
+            ctaK.draw(c, W - MARGIN, 300, t, .25, step=.15, dur=.55)
+            benT.draw(c, W / 2, 640, t, .6)
+            qe = spring((t - .6) / .7)
+            if qe > 0.02:
+                K.paste(c, q, W / 2, 1020, (.7 + .3 * qe), min(1, qe * 1.4))
+            linkT.draw(c, W / 2, 1280, t, 1.0)
+            x = W / 2 - (sum(s.width for s in stores) + 40) / 2
+            for k, pl in enumerate(stores):
+                se = spring((t - 1.1 - k * .13) / .5)
+                if se > 0.02:
+                    K.paste(c, pl, x + pl.width / 2, 1430 + 22 * (1 - ease((t - 1.1 - k * .13) / .4)), 1, min(1, se * 1.4))
+                x += pl.width + 20
             return c
-        # end
-        cx = W / 2 + 120 * math.sin(t * 0.7 + 1)
-        c = moving_glow(BD, cx, 1060, (255, 255, 255), 460, 60)
-        draw_particles(c, parts, spr_d, t + 5)
-        frame_line(c, ACC + (90,))
-        K.paste(c, lgEnd, W / 2, 330, .94 + .06 * ease(t / .8) + .02 * math.sin(t * 2), min(1, t * 2.5))
-        ctaT.draw(c, W / 2, 560, t, .25)
-        benT.draw(c, W / 2, 660, t, .45)
-        qe = spring((t - .55) / .7)
-        if qe > 0.02:
-            K.paste(c, q, W / 2, 1060, (.7 + .3 * qe) * (1 + .01 * t), min(1, qe * 1.4))
-        linkT.draw(c, W / 2, 1360, t, .95)
-        tot = sum(s.width for s in stores) + 40; x = W / 2 - tot / 2
-        for k, pl in enumerate(stores):
-            se = spring((t - 1.15 - k * .13) / .5)
-            if se > 0.02:
-                K.paste(c, pl, x + pl.width / 2, 1490 + 24 * (1 - ease((t - 1.15 - k * .13) / .4)), 1, min(1, se * 1.4))
-            x += pl.width + 20
+        # product
+        Pp = Pd[idx]
+        ghost(c, t, 620)
+        # product bleeding bottom-right, slide up + parallax + slight rotate
+        pe = ease((t - .05) / .8); img = Pp['img']
+        rot = 6 * (1 - ease((t - .05) / .7))
+        px = W - img.width + 150; py = H - img.height + 140 + 120 * (1 - pe)
+        im = img if rot == 0 else img.rotate(rot, expand=True, resample=Image.BICUBIC)
+        if pe > 0.02:
+            a = im.getchannel('A').point(lambda v: int(v * min(1, pe * 1.4))); im2 = im.copy(); im2.putalpha(a)
+            c.alpha_composite(im2, (int(px), int(py)))
+        top_strip(c, t, Pp['idx'])
+        # brand label (right-aligned) then oversized name block
+        if Pp['br']:
+            Pp['br'].draw(c, W - MARGIN - Pp['br'].im.width / 2, 250, t, .35)
+        yname = 320
+        Pp['name'].draw(c, W - MARGIN, yname, t, .45, step=.13, dur=.52)
+        ytag = yname + Pp['name'].height + 40
+        if Pp['tag']:
+            Pp['tag'].draw(c, W - MARGIN - Pp['tag'].im.width / 2, ytag, t, .9)
+        if Pp['sticker'] is not None:
+            Pp['sticker'].draw(c, 250, 1250, t, .95, rot=-8)
         return c
 
     def transition(prev, cur, p):
-        """zoom-through: previous zooms/fades out, current zooms in from small."""
-        e = ease_io(p)
-        out = Image.new('RGBA', (W, H), (0, 0, 0, 255))
-        zp = 1 + 0.5 * e
-        pv = prev.resize((int(W * zp), int(H * zp)), Image.LANCZOS)
-        a = pv.getchannel('A').point(lambda v: int(v * (1 - e))); pv.putalpha(a)
-        out.alpha_composite(pv, (int((W - pv.width) / 2), int((H - pv.height) / 2)))
-        zc = 0.7 + 0.3 * e
-        cv = cur.resize((int(W * zc), int(H * zc)), Image.LANCZOS)
-        a2 = cv.getchannel('A').point(lambda v: int(v * e)); cv.putalpha(a2)
-        out.alpha_composite(cv, (int((W - cv.width) / 2), int((H - cv.height) / 2)))
-        return out
+        e = ease_io(p); sh = int(W * e)
+        fr = Image.new('RGBA', (W, H)); fr.paste(prev, (-sh, 0)); fr.paste(cur, (W - sh, 0))
+        return fr
 
+    scenes = [('hook', 2.7)] + [('prod', 3.1)] * len(Pd) + [('end', 3.9)]
+    starts = np.cumsum([0] + [d for _, d in scenes]).tolist()
+    TR = .45
     tmp = out + '_parts'; os.makedirs(tmp, exist_ok=True); lst = []; prev_last = None
     for si, (kind, dur) in enumerate(scenes):
         idx = si - 1; fn = f'{tmp}/s{si:02d}.mp4'
@@ -346,9 +320,9 @@ def reel(spec, out):
     chime_music(f'{tmp}/music.wav', starts, starts[-1])
     subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', f'{tmp}/silent.mp4', '-i', f'{tmp}/music.wav', '-map', '0:v', '-map', '1:a',
                     '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', out], check=True)
-    render('prod', 0, 2.6, 3.1).convert('RGB').save(out.replace('.mp4', '_cover.jpg'), quality=93)
+    render('prod', 0, 2.7, 3.1).convert('RGB').save(out.replace('.mp4', '_cover.jpg'), quality=93)
     subprocess.run(['rm', '-rf', tmp])
-    print('reel v2 ok', out, round(starts[-1], 2), 's')
+    print('reel v3 editorial ok', out, round(starts[-1], 2), 's')
 
 
 if __name__ == '__main__':
