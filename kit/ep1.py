@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import muse as M
 import character as CH
+import char_body as CB
 import scenes_bg as BG
 
 W, H, FPS, SR = 1080, 1920, 30, 44100
@@ -87,12 +88,22 @@ def get_bg(name):
     if name not in _bgc:
         _bgc[name] = (BG.room() if name == 'room' else BG.egypt()).convert('RGBA')
     return _bgc[name].copy()
-_cc = {}
-def ch(who, expr, size=560):
-    k = (who, expr, size)
-    if k not in _cc:
-        _cc[k] = CH.draw(expr, size=size, who=who)
-    return _cc[k]
+FEET = 1800; BSZ = 340
+_bodyc = {}
+def _body(who, expr, headexpr, gq, wq):
+    """cached body: gesture-quant gq (0..6), walk-quant wq (0..7)."""
+    k = (who, expr, headexpr, gq, wq)
+    if k not in _bodyc:
+        arms = CB.lerp_pose('idle', 'present', 0.35 * gq / 6.0)
+        _bodyc[k] = CB.body(who, expr, size=BSZ, arms=arms, walk=wq / 8.0, headexpr=headexpr)
+    return _bodyc[k]
+
+
+def _pose_body(who, expr, posename, headexpr):
+    k = (who, expr, posename, headexpr, 'P')
+    if k not in _bodyc:
+        _bodyc[k] = CB.body(who, expr, size=BSZ, arms=CB.pose(posename), headexpr=headexpr)
+    return _bodyc[k]
 
 
 def active_speaker(sched, t):
@@ -102,14 +113,23 @@ def active_speaker(sched, t):
     return None
 
 
-def char_at(c, who, expr, cx, cy, t, enter_t=0, size=560, talking=False):
-    e = ease((t - enter_t) / .5) if enter_t else 1.0
+def figure(c, who, base_expr, cx, t, enter_t=0.0, enter_from=0, speaking=False, surprised=False):
+    e = ease((t - enter_t) / .6) if enter_t else 1.0
     if e <= 0:
         return
-    ex = ('talk' if int(t * 6) % 2 == 0 else expr) if talking else expr
-    im = ch(who, ex, size)
-    dy = 20 * (1 - e) + math.sin(t * 2 + (0 if who == 'maryam' else 1.5)) * 6
-    paste(c, im, cx, cy + dy, 1, min(1, e * 1.3))
+    walking = enter_t and e < 1.0
+    wq = int(((t - enter_t) / .6 * 4) % 8) if walking else 0
+    x = cx + enter_from * (1 - e)
+    if surprised:
+        im = _pose_body(who, base_expr, 'both_up', base_expr)
+    elif speaking:
+        g = 0.5 + 0.5 * math.sin(t * 4.5); gq = int(round(g * 6))
+        he = 'talk' if int(t * 6) % 2 == 0 else base_expr
+        im = _body(who, base_expr, he, gq, wq if walking else 0)
+    else:
+        im = _body(who, base_expr, base_expr, 0, wq if walking else 0)
+    bob = math.sin(t * 2 + (0 if who == 'maryam' else 1.3)) * 5
+    paste(c, im, x, FEET - im.height / 2 + bob, 1, min(1, e * 1.3))
 
 
 _BADGE = None
@@ -150,19 +170,19 @@ def title_card(t, dur=0):
 
 
 def sc_room(t, dur):
-    c = get_bg('room'); paste(c, BG.mirror(0.0, 300), W / 2 + 250, 470)
+    c = get_bg('room'); paste(c, BG.mirror(0.0, 320), W / 2 + 250, 560)
     spk = active_speaker(SCHED['room'][0], t)
-    char_at(c, 'maryam', 'smile', 330, H - 360, t, 0.2, talking=spk == 'maryam')
-    char_at(c, 'arwa', 'smile', 760, H - 360, t, 0.2, talking=spk == 'arwa')
+    figure(c, 'maryam', 'smile', 330, t, 0.2, -520, speaking=spk == 'maryam')
+    figure(c, 'arwa', 'smile', 750, t, 4.0, 520, speaking=spk == 'arwa')
     badge(c); show_bubbles(c, SCHED['room'][0], t); return c
 
 
 def sc_mirror(t, dur):
     glow = ease((t - 0.8) / 2.2); c = get_bg('room')
-    paste(c, BG.mirror(glow, 360), W / 2 + 250, 500, 1 + 0.15 * glow)
-    spk = active_speaker(SCHED['mirror'][0], t)
-    char_at(c, 'maryam', 'surprised' if t > 3 else 'smile', 330, H - 360, t, 0, talking=spk == 'maryam')
-    char_at(c, 'arwa', 'wow' if t > 1.5 else 'smile', 760, H - 360, t, 0, talking=spk == 'arwa')
+    paste(c, BG.mirror(glow, 380), W / 2 + 250, 580, 1 + 0.15 * glow)
+    spk = active_speaker(SCHED['mirror'][0], t); sup = t > 2.8
+    figure(c, 'maryam', 'surprised' if t > 3 else 'smile', 330, t, 0, 0, speaking=spk == 'maryam', surprised=sup and spk != 'maryam')
+    figure(c, 'arwa', 'wow' if t > 1.5 else 'smile', 750, t, 0, 0, speaking=spk == 'arwa', surprised=sup and spk != 'arwa')
     badge(c); show_bubbles(c, SCHED['mirror'][0], t); return c
 
 
@@ -172,16 +192,16 @@ def sc_portal(t, dur):
         e = get_bg('end'); e.putalpha(e.getchannel('A').point(lambda v: int(v * egy))); c.alpha_composite(e)
     if egy > 0.5:
         spk = active_speaker(SCHED['portal'][0], t)
-        char_at(c, 'maryam', 'wow', 330, H - 360, t, 4.6, talking=spk == 'maryam')
-        char_at(c, 'arwa', 'surprised', 760, H - 360, t, 4.8, talking=spk == 'arwa')
+        figure(c, 'maryam', 'wow', 330, t, 4.6, -420, speaking=spk == 'maryam', surprised=spk != 'maryam')
+        figure(c, 'arwa', 'surprised', 750, t, 4.8, 420, speaking=spk == 'arwa', surprised=spk != 'arwa')
         badge(c)
     show_bubbles(c, SCHED['portal'][0], t); return c
 
 
 def sc_end(t, dur):
     c = get_bg('end'); spk = active_speaker(SCHED['end'][0], t)
-    char_at(c, 'maryam', 'think' if t < 6 else 'smile', 330, H - 360, t, 0, talking=spk == 'maryam')
-    char_at(c, 'arwa', 'happy', 760, H - 360, t, 0, talking=spk == 'arwa')
+    figure(c, 'maryam', 'think' if t < 6 else 'smile', 330, t, 0, 0, speaking=spk == 'maryam')
+    figure(c, 'arwa', 'happy', 750, t, 0, 0, speaking=spk == 'arwa')
     badge(c); show_bubbles(c, SCHED['end'][0], t)
     e = ease((t - (dur - 2.2)) / 1.0)
     if e > 0:
