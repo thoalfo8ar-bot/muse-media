@@ -1,5 +1,7 @@
 # DAILY RUN — MUSE + Elham (rebuilt 2026-12-28)
 
+> LANGUAGE: all content (captions, voice-overs, card/reel text) must be in **Iraqi dialect**, never Gulf dialect. MUSE = feminine tone; Elham = shop-owner/wholesale tone. Messages to the user: masculine Iraqi, short, with lists.
+
 ## 0. RESTORE FIRST (every run — container may have reset)
 ```bash
 cd /home/claude && rm -rf muse-media && \
