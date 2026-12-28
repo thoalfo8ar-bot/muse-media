@@ -29,8 +29,10 @@ User is logged into Awtad (app.awtad-erp.com). For each brand pull ~8 in-stock p
 - Posts: mix of tip / routine / question / product. New idea not repeated vs `state/ideas_used.txt` (14d).
   - tip/routine/question → `python3 cards.py spec.json out/<dir>`  (makes post.jpg + story.jpg)
   - product → `python3 muse.py single spec.json out/<dir>`  (post.jpg)
-- Reel: `python3 muse_lux.py reel.json out/<brand>_reel.mp4` (hook + 3 products + end).
-  - MUSE reel: append outro → `python3 add_outro.py out/muse_reel.mp4 out/muse_reel_final.mp4`
+- Reel (kit-aware, both brands): `python3 reel.py reel.json out/<brand>/reel.mp4` (hook + 3 products + end; elham=blue, muse=plum). muse_lux.py is the old MUSE-only version kept for reference.
+  - Voice-over: generate with ElevenLabs, download the mp3, then mix under the reel: `ffmpeg -i reel.mp4 -i vo.mp3 -filter_complex "[0:a]volume=0.22[m];[1:a]volume=1.1[v];[m][v]amix=inputs=2:duration=first[a]" -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k reel_vo.mp4`
+  - MUSE reel: append outro AFTER mixing VO → `python3 add_outro.py out/muse/reel_vo.mp4 out/muse/reel_final.mp4`
+- Products: Elham via `python3 fetch_elham.py N seed out.json` (shell). MUSE via muse_pick.js in the built-in browser on musestore.beauty, then download the image URLs (api.awtad-erp.com) with the shell. NOTE: elevenlabsusercontent.com and api.awtad-erp.com are now shell-reachable (allowlist changed 2026-12-28) — try the shell before the browser-download dance.
 - Voiced reel VO: ElevenLabs MCP, voice ذوالفقار `gQo27HQwIuSkE1ocE9lJ`, model `eleven_v4`, generations_count 1. Write گ/چ directly. Download via built-in browser (see AUDIO note). Lay VO under the reel; also post reels to TikTok.
 - Stories: +15 min after the posts.
 
