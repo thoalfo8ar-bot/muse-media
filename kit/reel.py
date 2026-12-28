@@ -204,11 +204,11 @@ def reel(spec, out):
     # per-product assets
     Pd = []
     for i, p in enumerate(prods):
-        img = M.cut_ai(p.get('src') or p['img'], 820, 1120)
+        img = M.cut_ai(p.get('src') or p['img'], 720, 1000)
         nm_lines = wrap_lines(p['name'], 128, 800, 720)[:3]
         nsize = fit_size(nm_lines, 128, 800, AVAIL)
         Pd.append(dict(
-            img=img,
+            img=img, sh=M.floor_shadow(img),
             name=SlideLines(nm_lines, nsize, WHITE, 800),
             br=Fade(spaced(p.get('brand', '').upper(), 34, ACC, 700, 5)) if p.get('brand') else None,
             tag=Fade(M.ttext(p['tagline'], 40, SOFT, 500, maxw=760)) if p.get('tagline') else None,
@@ -269,17 +269,17 @@ def reel(spec, out):
                     K.paste(c, pl, x + pl.width / 2, 1430 + 22 * (1 - ease((t - 1.1 - k * .13) / .4)), 1, min(1, se * 1.4))
                 x += pl.width + 20
             return c
-        # product
+        # product — fully visible, grounded lower-centre, slide up + parallax + slight rotate
         Pp = Pd[idx]
-        ghost(c, t, 620)
-        # product bleeding bottom-right, slide up + parallax + slight rotate
+        ghost(c, t, 760)
         pe = ease((t - .05) / .8); img = Pp['img']
-        rot = 6 * (1 - ease((t - .05) / .7))
-        px = W - img.width + 150; py = H - img.height + 140 + 120 * (1 - pe)
-        im = img if rot == 0 else img.rotate(rot, expand=True, resample=Image.BICUBIC)
+        rot = 5 * (1 - ease((t - .05) / .7))
+        cx = W / 2 + 40
+        ybot = H - 120
+        slide = 110 * (1 - pe)
         if pe > 0.02:
-            a = im.getchannel('A').point(lambda v: int(v * min(1, pe * 1.4))); im2 = im.copy(); im2.putalpha(a)
-            c.alpha_composite(im2, (int(px), int(py)))
+            K.paste(c, Pp['sh'], cx, ybot + 2 + slide, 1 + .02 * t / dur, min(1, pe * 1.4))
+            K.paste(c, img, cx, ybot - img.height / 2 + slide, 1 + .02 * t / dur, min(1, pe * 1.4), rot=rot)
         top_strip(c, t, Pp['idx'])
         # brand label (right-aligned) then oversized name block
         if Pp['br']:
@@ -290,7 +290,7 @@ def reel(spec, out):
         if Pp['tag']:
             Pp['tag'].draw(c, W - MARGIN - Pp['tag'].im.width / 2, ytag, t, .9)
         if Pp['sticker'] is not None:
-            Pp['sticker'].draw(c, 250, 1250, t, .95, rot=-8)
+            Pp['sticker'].draw(c, 245, 860, t, .95, rot=-8)
         return c
 
     def transition(prev, cur, p):
