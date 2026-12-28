@@ -19,11 +19,11 @@ def palette(kit):
         return dict(ink=(0, 0, 220), accent=(0, 0, 255), soft=(120, 130, 190), light=(238, 240, 251),
                     ghost='فن', logo=M.elham_mark, mark=True,
                     link='ART-INSPIRATION.COM/APP', brandline='ART INSPIRATION',
-                    qr_url='https://art-inspiration.com/app', cta=['اطلب الحين', 'من تطبيق الهام'])
+                    qr_url='https://art-inspiration.com/app', cta=['اطلب الآن', 'من تطبيق الهام'])
     return dict(ink=M.PLUM, accent=M.ROSE, soft=(168, 120, 140), light=(250, 244, 242),
                 ghost='MUSE', logo=M.logo, mark=False,
                 link='MUSESTORE.BEAUTY/APP', brandline='MUSE',
-                qr_url='https://musestore.beauty/app', cta=['حمّلي الحين', 'تطبيق ميوز'])
+                qr_url='https://musestore.beauty/app', cta=['حمّلي الآن', 'تطبيق ميوز'])
 
 
 ease = lambda t: 1 - (1 - max(0., min(1., t))) ** 3
