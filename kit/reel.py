@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Kit-aware EDITORIAL reel (MUSE + Elham) — 2026-12-28 (v3 'magazine').
-Radical layout: full-bleed brand-colour gradient, giant ghost word behind, oversized
-left-aligned Arabic name that slides in line by line, product cut-out bleeding from the
-bottom-right with parallax, rotated spring price sticker (muse), top strip with logo +
-brand label + index, accent rule that draws on, drifting particles, panel-push transitions.
-usage: python3 reel.py spec.json out.mp4   (spec.kit = muse|elham; products may carry price/was for muse)"""
+"""Kit-aware EDITORIAL reel on a WHITE base (MUSE + Elham) — 2026-12-28 (v4 'white magazine').
+White-dominant layout: clean white/faint-tint background, brand-colour oversized Arabic name
+sliding in, giant faint ghost word, product fully visible & grounded with a floor shadow,
+rotated spring price sticker (muse), top strip with brand logo + label + index, accent rule.
+Elham ALWAYS uses the circular droplet mark. usage: python3 reel.py spec.json out.mp4"""
 import sys, os, json, subprocess, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -17,12 +16,12 @@ W, H, FPS = 1080, 1920, 30
 
 def palette(kit):
     if kit == 'elham':
-        return dict(dark=(32, 40, 220), dark2=(8, 10, 90), accent=(120, 200, 255), soft=(170, 185, 255),
-                    white=M.WHITE, ghost='فن', logo=M.elham_logo, logo_latin=True,
+        return dict(ink=(0, 0, 220), accent=(0, 0, 255), soft=(120, 130, 190), light=(238, 240, 251),
+                    ghost='فن', logo=M.elham_mark, mark=True,
                     link='ART-INSPIRATION.COM/APP', brandline='ART INSPIRATION',
                     qr_url='https://art-inspiration.com/app', cta=['اطلب الحين', 'من تطبيق الهام'])
-    return dict(dark=(122, 52, 82), dark2=(60, 20, 40), accent=M.ROSE, soft=(214, 170, 188),
-                white=M.WHITE, ghost='MUSE', logo=M.logo, logo_latin=False,
+    return dict(ink=M.PLUM, accent=M.ROSE, soft=(168, 120, 140), light=(250, 244, 242),
+                ghost='MUSE', logo=M.logo, mark=False,
                 link='MUSESTORE.BEAUTY/APP', brandline='MUSE',
                 qr_url='https://musestore.beauty/app', cta=['حمّلي الحين', 'تطبيق ميوز'])
 
@@ -49,23 +48,20 @@ def blurpair(im, pad=28, rad=10):
 
 
 class SlideLines:
-    """left-aligned oversized lines, each sliding in from the side with blur->sharp, staggered."""
-    def __init__(self, lines, size, color, weight=800, gap=.02, from_right=True):
+    """right-aligned (RTL) oversized lines, each sliding in with blur->sharp, staggered."""
+    def __init__(self, lines, size, color, weight=800, gap=.02):
         self.items = []
-        self.from_right = from_right
         for l in lines:
             im = M.tline(l, size, color, weight)
             self.items.append((im,) + blurpair(im))
         self.lh = max(it[0].height for it in self.items) + int(size * gap)
-        self.size = size
         self.w = max(it[0].width for it in self.items)
 
     @property
     def height(self):
         return self.lh * len(self.items)
 
-    def draw(self, c, x_anchor, y_top, t, t0, step=.13, dur=.5):
-        # x_anchor is the RIGHT edge (RTL): lines align to the right
+    def draw(self, c, x_right, y_top, t, t0, step=.13, dur=.5):
         for i, (im, sharp, blur) in enumerate(self.items):
             p = (t - (t0 + i * step)) / dur
             if p <= 0:
@@ -74,10 +70,22 @@ class SlideLines:
             cur = sharp if e >= 1 else Image.blend(blur, sharp, e)
             if e < 1:
                 a = cur.getchannel('A').point(lambda v: int(v * min(1, e * 1.4))); cur = cur.copy(); cur.putalpha(a)
-            dx = (60 if self.from_right else -60) * (1 - e)
-            y = y_top + i * self.lh
-            pad = (cur.width - im.width) // 2
-            c.alpha_composite(cur, (int(x_anchor - im.width - pad + dx), int(y - pad)))
+            dx = 60 * (1 - e); pad = (cur.width - im.width) // 2; y = y_top + i * self.lh
+            c.alpha_composite(cur, (int(x_right - im.width - pad + dx), int(y - pad)))
+
+
+class Fade:
+    def __init__(self, im):
+        self.sharp, self.blur = blurpair(im, 22, 8); self.im = im
+
+    def draw(self, c, cx, cy, t, t0, dur=.5, rise=22, alpha=1.):
+        p = (t - t0) / dur
+        if p <= 0:
+            return
+        e = ease(p); cur = self.sharp if e >= 1 else Image.blend(self.blur, self.sharp, e)
+        if e < 1 or alpha < 1:
+            a = cur.getchannel('A').point(lambda v: int(v * min(1, e * 1.3) * alpha)); cur = cur.copy(); cur.putalpha(a)
+        c.alpha_composite(cur, (int(cx - cur.width / 2), int(cy - cur.height / 2 + rise * (1 - e))))
 
 
 class Pop:
@@ -97,28 +105,13 @@ class Pop:
         c.alpha_composite(im, (int(cx - im.width / 2), int(cy - im.height / 2)))
 
 
-class Fade:
-    def __init__(self, im):
-        self.sharp, self.blur = blurpair(im, 22, 8); self.im = im
-
-    def draw(self, c, cx, cy, t, t0, dur=.5, rise=22, align=None, alpha=1.):
-        p = (t - t0) / dur
-        if p <= 0:
-            return
-        e = ease(p); cur = self.sharp if e >= 1 else Image.blend(self.blur, self.sharp, e)
-        if e < 1 or alpha < 1:
-            a = cur.getchannel('A').point(lambda v: int(v * min(1, e * 1.3) * alpha)); cur = cur.copy(); cur.putalpha(a)
-        x = cx - cur.width / 2 if align is None else (align - cur.width if align == 'rightval' else align)
-        c.alpha_composite(cur, (int(cx - cur.width / 2), int(cy - cur.height / 2 + rise * (1 - e))))
-
-
 def grad(c1, c2):
     a = np.linspace(0, 1, H)[:, None, None]
     arr = (np.array(c1, float) * (1 - a) + np.array(c2, float) * a).repeat(W, axis=1).astype(np.uint8)
     return Image.fromarray(arr, 'RGB').convert('RGBA')
 
 
-def soft_dot(r, color, a=70):
+def soft_dot(r, color, a=28):
     d = r * 2; im = Image.new('RGBA', (d, d), (0, 0, 0, 0))
     ImageDraw.Draw(im).ellipse((0, 0, d - 1, d - 1), fill=color + (a,))
     return im.filter(ImageFilter.GaussianBlur(r * 0.5))
@@ -126,8 +119,8 @@ def soft_dot(r, color, a=70):
 
 def make_particles(n, seed):
     rnd = np.random.RandomState(seed)
-    return [dict(x=rnd.uniform(0, W), y=rnd.uniform(0, H), r=rnd.uniform(3, 8), sp=rnd.uniform(6, 20),
-                 ph=rnd.uniform(0, 6.28), dx=rnd.uniform(-8, 8)) for _ in range(n)]
+    return [dict(x=rnd.uniform(0, W), y=rnd.uniform(0, H), r=rnd.uniform(3, 7), sp=rnd.uniform(6, 18),
+                 ph=rnd.uniform(0, 6.28), dx=rnd.uniform(-7, 7)) for _ in range(n)]
 
 
 def draw_particles(c, parts, sprites, t):
@@ -136,6 +129,14 @@ def draw_particles(c, parts, sprites, t):
         x = p['x'] + p['dx'] * math.sin(t * 0.5 + p['ph'])
         spr = sprites[min(len(sprites) - 1, int(p['r'] / 3) - 1)]
         c.alpha_composite(spr, (int(x - spr.width / 2), int(y - spr.height / 2)))
+
+
+def store_pill(name, ink, light):
+    t = M.tline(name, 26, ink, 600); px, py = 30, 16
+    Wp, Hp = t.width + px * 2, t.height + py * 2
+    im = Image.new('RGBA', (Wp, Hp), (0, 0, 0, 0))
+    ImageDraw.Draw(im).rounded_rectangle((0, 0, Wp - 1, Hp - 1), Hp // 2, fill=light + (255,), outline=ink + (255,), width=2)
+    im.alpha_composite(t, ((Wp - t.width) // 2, (Hp - t.height) // 2)); return im
 
 
 def chime_music(path, starts, dur):
@@ -162,100 +163,80 @@ def chime_music(path, starts, dur):
     wavfile.write(path, SR, (np.stack([out, np.roll(out, 300)], 1) * 32767).astype(np.int16))
 
 
-def wrap_lines(text, size, weight, maxw):
-    return M._wrap(text, size, weight, maxw)
-
-
 def _linew(s, size, weight):
-    im = M.tline(s, size, weight if False else size, weight) if False else M.tline(s, size, (0, 0, 0), weight)
-    return im.width
+    return M.tline(s, size, (0, 0, 0), weight).width
 
 
 def fit_size(lines, base, weight, maxw):
-    """shrink font so the widest line fits maxw."""
     size = base
-    while size > 56:
-        if max(_linew(l, size, weight) for l in lines) <= maxw:
-            break
+    while size > 56 and max(_linew(l, size, weight) for l in lines) > maxw:
         size -= 6
     return size
 
 
 def reel(spec, out):
-    P = palette(spec.get('kit', 'muse'))
-    DARK, DARK2, ACC, SOFT, WHITE = P['dark'], P['dark2'], P['accent'], P['soft'], P['white']
+    kit = spec.get('kit', 'muse')
+    P = palette(kit)
+    INK, ACC, SOFT, LIGHT = P['ink'], P['accent'], P['soft'], P['light']
+    MARGIN = 70; AVAIL = W - 2 * MARGIN
     prods = spec['products'][:3]
-    MARGIN = 70
-    BG = grad(DARK, DARK2)
-    # ghost word (huge, faint)
+    BG = grad((255, 255, 255), LIGHT)
+    # faint ghost word
     if P['ghost'].isascii():
-        gw = spaced(P['ghost'], 300, WHITE, 800, 10)
+        gw = spaced(P['ghost'], 300, INK, 800, 10)
     else:
-        gw = M.tline(P['ghost'], 560, WHITE, 800)
-    ga = gw.getchannel('A').point(lambda v: int(v * 0.08)); gw.putalpha(ga)
-    # top strip
-    logo_top = P['logo'](WHITE, 300 if spec.get('kit') == 'elham' else 150)
-    brandlbl = spaced(P['brandline'], 24, SOFT, 600, 5)
-    # particles
-    sprites = [soft_dot(r, WHITE, 55) for r in (3, 6)]
-    parts = make_particles(26, 7)
+        gw = M.tline(P['ghost'], 560, INK, 800)
+    gw.putalpha(gw.getchannel('A').point(lambda v: int(v * 0.07)))
+    logo_top = P['logo'](INK, 108 if P['mark'] else 150)
+    sprites = [soft_dot(r, INK, 26) for r in (3, 6)]
+    parts = make_particles(24, 7)
 
-    AVAIL = W - 2 * MARGIN
-    # per-product assets
     Pd = []
     for i, p in enumerate(prods):
         img = M.cut_ai(p.get('src') or p['img'], 720, 1000)
-        nm_lines = wrap_lines(p['name'], 128, 800, 720)[:3]
+        nm_lines = M._wrap(p['name'], 128, 800, 720)[:3]
         nsize = fit_size(nm_lines, 128, 800, AVAIL)
         Pd.append(dict(
             img=img, sh=M.floor_shadow(img),
-            name=SlideLines(nm_lines, nsize, WHITE, 800),
+            name=SlideLines(nm_lines, nsize, INK, 800),
             br=Fade(spaced(p.get('brand', '').upper(), 34, ACC, 700, 5)) if p.get('brand') else None,
             tag=Fade(M.ttext(p['tagline'], 40, SOFT, 500, maxw=760)) if p.get('tagline') else None,
             idx=spaced(f"0{i + 1} / 0{len(prods)}", 30, SOFT, 600, 4),
             sticker=Pop(M.price_badge(p['price'], p.get('was'), 230)) if p.get('price') else None,
         ))
 
-    hook_lines = spec['hook'] if isinstance(spec['hook'], (list, tuple)) else wrap_lines(spec['hook'], 140, 800, AVAIL)
-    hsize = fit_size(hook_lines, 140, 800, AVAIL)
-    hookK = SlideLines(hook_lines, hsize, WHITE, 800)
+    hook_lines = spec['hook'] if isinstance(spec['hook'], (list, tuple)) else M._wrap(spec['hook'], 140, 800, AVAIL)
+    hookK = SlideLines(hook_lines, fit_size(hook_lines, 140, 800, AVAIL), INK, 800)
     kick = Fade(M.ttext(spec.get('kicker', ''), 44, ACC, 700)) if spec.get('kicker') else None
-    csize = fit_size(P['cta'], 120, 800, AVAIL)
-    ctaK = SlideLines(P['cta'], csize, WHITE, 800)
+    ctaK = SlideLines(P['cta'], fit_size(P['cta'], 120, 800, AVAIL), INK, 800)
     bens = spec.get('benefits') or ['منتجات أصلية', 'توصيل لكل المحافظات', 'الدفع عند الاستلام']
     benT = Fade(M.ttext('  ·  '.join(bens[:3]), 32, SOFT, 500, maxw=960))
-    q = M.qr_card(300, url=P['qr_url'], color=DARK)
+    q = M.qr_card(300, url=P['qr_url'], color=INK)
     linkT = Fade(spaced(P['link'], 28, SOFT, 700, 5))
-    stores = [K.store_pill(n, (255, 255, 255, 28)) for n in ['App Store', 'Google Play', 'AppGallery']]
-
-    MARGIN = 70
+    stores = [store_pill(n, INK, LIGHT) for n in ['App Store', 'Google Play', 'AppGallery']]
 
     def top_strip(c, t, idx_img=None):
-        K.paste(c, logo_top, MARGIN + logo_top.width / 2, 90, 1, min(1, t * 3))
+        K.paste(c, logo_top, MARGIN + logo_top.width / 2, 92, 1, min(1, t * 3))
         if idx_img is not None:
-            c.alpha_composite(idx_img, (int(W - MARGIN - idx_img.width), int(80 - idx_img.height / 2)))
-        # accent rule draws from right
+            c.alpha_composite(idx_img, (int(W - MARGIN - idx_img.width), int(82 - idx_img.height / 2)))
         e = ease_io((t - .2) / .6); lw = int(240 * e)
         if lw > 2:
             ImageDraw.Draw(c).rectangle((W - MARGIN - lw, 150, W - MARGIN, 156), fill=ACC + (255,))
 
     def ghost(c, t, cy):
-        dx = 70 * math.sin(t * 0.5)
-        c.alpha_composite(gw, (int(W / 2 - gw.width / 2 + dx), int(cy - gw.height / 2)))
+        c.alpha_composite(gw, (int(W / 2 - gw.width / 2 + 70 * math.sin(t * 0.5)), int(cy - gw.height / 2)))
 
     def render(kind, idx, t, dur):
         c = BG.copy()
         draw_particles(c, parts, sprites, t + (idx + 1) * 3)
         if kind == 'hook':
-            ghost(c, t, 820)
-            top_strip(c, t)
+            ghost(c, t, 820); top_strip(c, t)
             if kick:
                 kick.draw(c, W / 2, 470, t, .2)
             hookK.draw(c, W - MARGIN, 560, t, .4, step=.17, dur=.6)
             return c
         if kind == 'end':
-            ghost(c, t, 820)
-            top_strip(c, t)
+            ghost(c, t, 820); top_strip(c, t)
             ctaK.draw(c, W - MARGIN, 300, t, .25, step=.15, dur=.55)
             benT.draw(c, W / 2, 640, t, .6)
             qe = spring((t - .6) / .7)
@@ -269,34 +250,28 @@ def reel(spec, out):
                     K.paste(c, pl, x + pl.width / 2, 1430 + 22 * (1 - ease((t - 1.1 - k * .13) / .4)), 1, min(1, se * 1.4))
                 x += pl.width + 20
             return c
-        # product — fully visible, grounded lower-centre, slide up + parallax + slight rotate
+        # product — fully visible, grounded lower-centre
         Pp = Pd[idx]
         ghost(c, t, 760)
-        pe = ease((t - .05) / .8); img = Pp['img']
-        rot = 5 * (1 - ease((t - .05) / .7))
-        cx = W / 2 + 40
-        ybot = H - 120
-        slide = 110 * (1 - pe)
+        pe = ease((t - .05) / .8); img = Pp['img']; rot = 5 * (1 - ease((t - .05) / .7))
+        cx = W / 2 + 40; ybot = H - 120; slide = 110 * (1 - pe)
         if pe > 0.02:
             K.paste(c, Pp['sh'], cx, ybot + 2 + slide, 1 + .02 * t / dur, min(1, pe * 1.4))
             K.paste(c, img, cx, ybot - img.height / 2 + slide, 1 + .02 * t / dur, min(1, pe * 1.4), rot=rot)
         top_strip(c, t, Pp['idx'])
-        # brand label (right-aligned) then oversized name block
         if Pp['br']:
             Pp['br'].draw(c, W - MARGIN - Pp['br'].im.width / 2, 250, t, .35)
         yname = 320
         Pp['name'].draw(c, W - MARGIN, yname, t, .45, step=.13, dur=.52)
-        ytag = yname + Pp['name'].height + 40
         if Pp['tag']:
-            Pp['tag'].draw(c, W - MARGIN - Pp['tag'].im.width / 2, ytag, t, .9)
+            Pp['tag'].draw(c, W - MARGIN - Pp['tag'].im.width / 2, yname + Pp['name'].height + 40, t, .9)
         if Pp['sticker'] is not None:
             Pp['sticker'].draw(c, 245, 860, t, .95, rot=-8)
         return c
 
     def transition(prev, cur, p):
         e = ease_io(p); sh = int(W * e)
-        fr = Image.new('RGBA', (W, H)); fr.paste(prev, (-sh, 0)); fr.paste(cur, (W - sh, 0))
-        return fr
+        fr = Image.new('RGBA', (W, H)); fr.paste(prev, (-sh, 0)); fr.paste(cur, (W - sh, 0)); return fr
 
     scenes = [('hook', 2.7)] + [('prod', 3.1)] * len(Pd) + [('end', 3.9)]
     starts = np.cumsum([0] + [d for _, d in scenes]).tolist()
@@ -322,7 +297,7 @@ def reel(spec, out):
                     '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', out], check=True)
     render('prod', 0, 2.7, 3.1).convert('RGB').save(out.replace('.mp4', '_cover.jpg'), quality=93)
     subprocess.run(['rm', '-rf', tmp])
-    print('reel v3 editorial ok', out, round(starts[-1], 2), 's')
+    print('reel v4 white-editorial ok', out, round(starts[-1], 2), 's')
 
 
 if __name__ == '__main__':
