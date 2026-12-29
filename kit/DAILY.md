@@ -7,8 +7,9 @@
 cd /home/claude && rm -rf muse-media && \
 git clone -q https://github.com/thoalfo8ar-bot/muse-media.git && \
 mkdir -p /home/claude/kit && cp -r muse-media/kit/* /home/claude/kit/ && \
-pip install -q --break-system-packages Pillow numpy scipy qrcode rembg onnxruntime
+pip install -q --break-system-packages Pillow numpy scipy qrcode rembg onnxruntime arabic-reshaper python-bidi
 ```
+(arabic-reshaper + python-bidi are required by muse.py — without them every build crashes.)
 If `/home/claude/kit/muse.py` missing after this, STOP and tell the user the GitHub backup is gone.
 Logs/state live in `kit/state/` in the repo: used_muse.txt, used_elham.txt, ideas_used.txt, notif_plan.json.
 
@@ -29,12 +30,12 @@ User is logged into Awtad (app.awtad-erp.com). For each brand pull ~8 in-stock p
 
 ## 2. Content — 4 posts + 1 reel per brand per day
 - Posts: mix of tip / routine / question / product. New idea not repeated vs `state/ideas_used.txt` (14d).
-  - tip/routine/question → `python3 cards.py spec.json out/<dir>`  (makes post.jpg + story.jpg)
+  - tip/routine/question → `python3 cards.py spec.json out/<dir>`  (makes post.jpg + story.jpg). For **routine** cards keep `title` to ONE line — a 2-line title pushes the step names/prices down and they collide with the footer link + QR. Always eyeball each built post.jpg.
   - product → `python3 muse.py single spec.json out/<dir>`  (post.jpg)
 - Reel (kit-aware, both brands): `python3 reel.py reel.json out/<brand>/reel.mp4` (hook + 3 products + end; elham=blue, muse=plum). muse_lux.py is the old MUSE-only version kept for reference.
   - Voice-over: generate with ElevenLabs, download the mp3, then mix under the reel: `ffmpeg -i reel.mp4 -i vo.mp3 -filter_complex "[0:a]volume=0.22[m];[1:a]volume=1.1[v];[m][v]amix=inputs=2:duration=first[a]" -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k reel_vo.mp4`
   - MUSE reel: append outro AFTER mixing VO → `python3 add_outro.py out/muse/reel_vo.mp4 out/muse/reel_final.mp4`
-- Products: Elham via `python3 fetch_elham.py N seed out.json` (shell). MUSE via muse_pick.js in the built-in browser on musestore.beauty, then download the image URLs (api.awtad-erp.com) with the shell. NOTE: elevenlabsusercontent.com and api.awtad-erp.com are now shell-reachable (allowlist changed 2026-12-28) — try the shell before the browser-download dance.
+- Products: Elham via `python3 fetch_elham.py N seed out.json` (shell). MUSE via `python3 fetch_muse.py N seed out.json` (shell — musestore.beauty/llms-full.txt + product images are shell-reachable as of 2026-12-29; this replaces the muse_pick.js browser dance, kept only as fallback). Fetch a deep pool (N≈18) and run `cutcheck.py` on every image — several products are shade swatches / have white halos; use only clean cuts for product posts, routine cards and reels. NOTE: elevenlabsusercontent.com and api.awtad-erp.com are shell-reachable too.
 - Voiced reel VO: ElevenLabs MCP, voice ذوالفقار `gQo27HQwIuSkE1ocE9lJ`, model `eleven_v4`, generations_count 1. Write گ/چ directly. Download via built-in browser (see AUDIO note). Lay VO under the reel; also post reels to TikTok.
 - Stories: +15 min after the posts.
 

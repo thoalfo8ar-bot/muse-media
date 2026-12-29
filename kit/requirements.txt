@@ -4,3 +4,5 @@ scipy
 qrcode
 rembg
 onnxruntime
+arabic-reshaper
+python-bidi
