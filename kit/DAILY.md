@@ -32,6 +32,7 @@ User is logged into Awtad (app.awtad-erp.com). For each brand pull ~8 in-stock p
 - Posts: mix of tip / routine / question / product. New idea not repeated vs `state/ideas_used.txt` (14d).
   - tip/routine/question → `python3 cards.py spec.json out/<dir>`  (makes post.jpg + story.jpg). For **routine** cards keep `title` to ONE line — a 2-line title pushes the step names/prices down and they collide with the footer link + QR. Always eyeball each built post.jpg.
   - product → `python3 muse.py single spec.json out/<dir>`  (post.jpg)
+- Before building reels, read `kit/REEL_LESSONS.md` and apply its techniques (hook caption, one-word cards, fast cuts, 2-layer end CTA).
 - Reel (kit-aware, both brands): `python3 reel.py reel.json out/<brand>/reel.mp4` (hook + 3 products + end; elham=blue, muse=plum). muse_lux.py is the old MUSE-only version kept for reference.
   - Voice-over: generate with ElevenLabs, download the mp3, then mix under the reel: `ffmpeg -i reel.mp4 -i vo.mp3 -filter_complex "[0:a]volume=0.22[m];[1:a]volume=1.1[v];[m][v]amix=inputs=2:duration=first[a]" -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k reel_vo.mp4`
   - MUSE reel: append outro AFTER mixing VO → `python3 add_outro.py out/muse/reel_vo.mp4 out/muse/reel_final.mp4`
