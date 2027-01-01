@@ -1,5 +1,7 @@
 # DAILY RUN — MUSE + Elham (rebuilt 2026-12-28)
 
+> LAYOUT: keep key content (logo, headline, CTA, app link, QR, price) OUT of platform dead zones — corners, and the top/bottom/right UI bands on IG/FB stories & reels. Follow `kit/SAFE_ZONES.md` and verify it when eyeballing every build.
+
 > LANGUAGE: all content (captions, voice-overs, card/reel text) must be in **Iraqi dialect**, never Gulf dialect. MUSE = feminine tone; Elham = shop-owner/wholesale tone. Messages to the user: masculine Iraqi, short, with lists.
 
 ## 0. RESTORE FIRST (every run — container may have reset)
